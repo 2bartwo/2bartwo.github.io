@@ -173,8 +173,64 @@ function finishLetter() {
   letterText.textContent = MESSAGE;
   letter.classList.add("done");
   const seal = $("seal");
-  gsap.to(seal, { autoAlpha: 1, duration: t(0.6), onComplete: () => beat(seal) });
+  gsap.to(seal, {
+    autoAlpha: 1,
+    duration: t(0.6),
+    onStart: () => {
+      paper.scrollTop = paper.scrollHeight;
+    },
+    onComplete: () => beat(seal.firstElementChild),
+  });
   scene.shootingStar();
+}
+
+// every letter on the paper, with where it is on screen
+function letterCharacters() {
+  const node = letterText.firstChild;
+  if (!node) return [];
+  const range = document.createRange();
+  const size = parseFloat(getComputedStyle(letterText).fontSize);
+  const found = [];
+  for (let i = 0; i < node.length; i++) {
+    const glyph = node.textContent[i];
+    if (!glyph.trim()) continue;
+    range.setStart(node, i);
+    range.setEnd(node, i + 1);
+    const box = range.getBoundingClientRect();
+    found.push({ glyph, x: box.left + box.width / 2, y: box.top + box.height / 2, size });
+  }
+  return found;
+}
+
+// The closing: the letter turns into stars, everything else leaves,
+// and only the moon and the sky stay behind one last line.
+function closeStory() {
+  if (document.body.dataset.scene !== "letter") return;
+  document.body.dataset.scene = "finale";
+  const seal = $("seal");
+  seal.disabled = true;
+
+  const box = seal.firstElementChild.getBoundingClientRect();
+  scene.heartBurst(box.left + box.width / 2, box.top + box.height / 2);
+  scene.scatter(letterCharacters());
+  scene.state.writer = 0;
+  gsap.set(letterText, { autoAlpha: 0 });
+
+  const tl = gsap.timeline();
+  const at = (seconds) => t(seconds);
+  tl.to(letter, { autoAlpha: 0, scale: 1.08, duration: t(0.8), ease: "power2.in" }, at(0.15));
+  tl.add(() => scene.shower(7), at(0.5));
+  tl.to(scene.state, { focus: 0, duration: t(1.4), ease: "power2.inOut" }, at(0.8));
+  tl.to(scene.state, { gift: 0, duration: t(0.8), ease: "power2.in" }, at(2.2));
+  tl.to(scene.state, { tree: 0, duration: t(2.4), ease: "sine.inOut" }, at(2.4));
+  tl.to(scene.state, { city: 0, duration: t(2.2), ease: "power2.in" }, at(3.4));
+  tl.to(scene.state, { pull: 0, duration: t(3.8), ease: "power3.inOut" }, at(4.2));
+  tl.to(scene.state, { dim: 1, duration: t(2.6), ease: "sine.inOut" }, at(5.2));
+  tl.add(() => scene.fireworks(), at(6.2));
+  tl.to(scene.state, { end: 1, duration: t(4.4), ease: "sine.inOut" }, at(7.2));
+  tl.add(() => {
+    letter.hidden = true;
+  }, at(1.2));
 }
 
 function openEnvelope() {
@@ -213,6 +269,7 @@ function unfoldLetter() {
 heart.addEventListener("click", startScene);
 gift.addEventListener("click", openGift);
 envelope.addEventListener("click", openEnvelope);
+$("seal").addEventListener("click", closeStory);
 
 // Tapping the paper shows the whole letter at once.
 paper.addEventListener("click", () => {

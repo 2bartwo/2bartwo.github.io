@@ -28,11 +28,14 @@
     hint: 1,
     writer: 0,
     focus: 0,
+    dim: 0, // the closing: moon and stars fade back
+    end: 0, // the closing line being written
   };
 
   const view = {};
-  let textCells = [];
-  let textLines = 1;
+  const END_LINE = "en büyük tek manzaram sensin";
+  let intro;
+  let outro;
   let layoutListener = null;
   let placement = null;
 
@@ -212,9 +215,10 @@
 
   function drawMoon(time) {
     const spin = reduceMotion ? 0.6 : (time * TAU) / 48;
-    glow("moon", moon.x, moon.y, moon.r * 2.1, 0.55 * state.reveal * (0.94 + 0.06 * Math.sin(time * 0.8)));
+    const faded = 1 - 0.58 * state.dim;
+    glow("moon", moon.x, moon.y, moon.r * 2.1, faded * 0.55 * state.reveal * (0.94 + 0.06 * Math.sin(time * 0.8)));
 
-    ctx.globalAlpha = state.reveal;
+    ctx.globalAlpha = state.reveal * faded;
     const body = ctx.createRadialGradient(moon.x - 26, moon.y - 28, 4, moon.x, moon.y, moon.r);
     body.addColorStop(0, "#4a4058");
     body.addColorStop(0.75, "#2a2440");
@@ -248,7 +252,7 @@
         moon.x + cell.x,
         moon.y + cell.y,
         moonCellH * 1.12,
-        appear
+        appear * faded
       );
     }
   }
@@ -615,12 +619,13 @@
       const color = star.bright > 0.8 ? "#f1ecff" : star.bright > 0.5 ? "#b4b6e8" : "#7c7eb4";
       // the sky dims a little behind the name while it is up
       const behind = star.x > 90 && star.x < 450 && star.y > 30 && star.y < 122 ? 1 - 0.8 * nameShown : 1;
-      stamp(ctx, glyph, color, star.x, star.y, 13, twinkle * wallCover * behind);
+      stamp(ctx, glyph, color, star.x, star.y, 13, twinkle * wallCover * behind * (1 - 0.4 * state.dim));
     }
   }
 
   let meteors = [];
   let nextMeteor = 2.2;
+  let showerUntil = 0;
 
   function spawnMeteor(time) {
     const fromRight = Math.random() > 0.25;
@@ -628,7 +633,7 @@
       born: time,
       life: 0.9 + Math.random() * 0.5,
       x: view.vw * (fromRight ? 0.55 + Math.random() * 0.45 : Math.random() * 0.45),
-      y: view.vh * (0.02 + Math.random() * 0.22),
+      y: view.vh * (0.02 + Math.random() * (time < showerUntil ? 0.6 : 0.22)),
       vx: (fromRight ? -1 : 1) * view.vw * (0.55 + Math.random() * 0.25),
       vy: view.vh * (0.16 + Math.random() * 0.1),
     });
@@ -638,7 +643,7 @@
     if (reduceMotion) return;
     if (time > nextMeteor) {
       spawnMeteor(time);
-      nextMeteor = time + 2.2 + Math.random() * 3.8;
+      nextMeteor = time + (time < showerUntil ? 0.08 + Math.random() * 0.14 : 2.2 + Math.random() * 3.8);
     }
     meteors = meteors.filter((m) => time - m.born < m.life);
     ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
@@ -718,9 +723,9 @@
 
   /* ---------- the handwritten line ---------- */
 
-  function buildText() {
+  function handwrite(sentence, parts) {
     const { vw, vh } = view;
-    const lines = vw / vh > 0.9 ? [LINE] : ["bugün ay", "çok güzel", "değil mi"];
+    const lines = vw / vh > 0.9 ? [sentence] : parts;
     const off = document.createElement("canvas");
     const o = off.getContext("2d", { willReadFrequently: true });
     o.font = '600 100px "Caveat", cursive';
@@ -746,8 +751,7 @@
 
     const cw = Math.max(3.3, Math.min(4.6, size / 24));
     const ch = cw * 1.5;
-    textCells = [];
-    textLines = lines.length;
+    const cells = [];
     for (let y = 0; y + ch <= height; y += ch) {
       const line = clamp(Math.floor((y + ch / 2 - size * 0.2) / lineHeight), 0, lines.length - 1);
       for (let x = 0; x + cw <= off.width; x += cw) {
@@ -762,7 +766,7 @@
         const cover = sum / (count * 255);
         if (cover < 0.16) continue;
         const along = (x - (off.width - widths[line]) / 2) / widths[line];
-        textCells.push({
+        cells.push({
           x: x + cw / 2,
           y: top + y + ch / 2,
           glyph: cover > 0.66 ? "@" : cover > 0.45 ? "#" : cover > 0.3 ? "+" : ":",
@@ -770,19 +774,184 @@
         });
       }
     }
-    view.textSize = ch * 1.14;
-    view.textBottom = top + height;
+    return { cells, count: lines.length, size: ch * 1.14, bottom: top + height };
   }
 
-  function drawText() {
-    if (state.textAlpha <= 0 || state.write <= 0) return;
-    const front = state.write * (textLines + 0.12);
+  function writeOut(text, progress, alpha) {
+    if (alpha <= 0 || progress <= 0) return;
+    const front = progress * (text.count + 0.12);
     ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
-    for (const cell of textCells) {
+    for (const cell of text.cells) {
       const a = clamp((front - cell.order) / 0.12);
       if (!a) continue;
-      stamp(ctx, cell.glyph, a < 0.7 ? "#ffcf5c" : "#fff4da", cell.x, cell.y - (1 - a) * 3, view.textSize, a * state.textAlpha);
+      stamp(ctx, cell.glyph, a < 0.7 ? "#ffcf5c" : "#fff4da", cell.x, cell.y - (1 - a) * 3, text.size, a * alpha);
     }
+  }
+
+  const heartArt = [" @@   @@ ", "@@@@ @@@@", "@@@@@@@@@", " @@@@@@@ ", "   @@@   ", "    @    "];
+
+  function drawText(time) {
+    writeOut(intro, state.write, state.textAlpha);
+    writeOut(outro, state.end, 1);
+
+    // a small beating heart under the last line
+    const a = clamp((state.end - 0.9) / 0.1);
+    if (!a) return;
+    ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+    const beat = reduceMotion ? 1 : 1 + 0.14 * Math.pow(Math.max(0, Math.sin(time * 4.2)), 6);
+    const size = 11 * beat;
+    const cx = view.vw / 2;
+    const cy = Math.min(outro.bottom + 34, view.vh - 44);
+    glow("red", cx, cy, 58 * beat, 0.6 * a);
+    heartArt.forEach((line, j) => {
+      [...line].forEach((ch, i) => stamp(ctx, ch, "#ff5d68", cx + (i - 4) * size * 0.62, cy + (j - 2.5) * size, size, a));
+    });
+  }
+
+  /* ---------- the closing: letters turn into stars, hearts, fireworks ---------- */
+
+  let flyers = []; // characters leaving the letter
+  let sparks = []; // hearts and fireworks
+  let launches = []; // fireworks waiting for their moment
+  let nextFirework = Infinity;
+
+  const ease = (p) => (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2);
+  const palettes = [
+    ["#fff6cf", "#ffcf5c", "gold"],
+    ["#ffb3c1", "#ff5d68", "red"],
+    ["#cfe0ff", "#6fb4ff", "blue"],
+    ["#e8ddff", "#b9a8ff", "moon"],
+  ];
+
+  function scatter(chars) {
+    if (reduceMotion) return;
+    flyers = chars.map((c, i) => ({
+      ...c,
+      born: time + Math.random() * 0.9,
+      tx: view.vw * (0.04 + Math.random() * 0.92),
+      ty: view.vh * (0.03 + Math.random() * 0.6),
+      swirl: (Math.random() - 0.5) * view.vw * 0.5,
+      hold: 1.5 + Math.random() * 3,
+      phase: i,
+    }));
+  }
+
+  function burst(x, y, palette, count, speed, shape) {
+    for (let i = 0; i < count; i++) {
+      const angle = (i / count) * TAU;
+      let vx;
+      let vy;
+      if (shape === "heart") {
+        vx = (16 * Math.pow(Math.sin(angle), 3) * speed) / 16;
+        vy = (-(13 * Math.cos(angle) - 5 * Math.cos(2 * angle) - 2 * Math.cos(3 * angle) - Math.cos(4 * angle)) * speed) / 16;
+      } else {
+        const force = speed * (0.45 + Math.random() * 0.55);
+        const spread = angle + Math.random() * 0.2;
+        vx = Math.cos(spread) * force;
+        vy = Math.sin(spread) * force;
+      }
+      sparks.push({
+        born: time,
+        life: shape === "heart" ? 3 : 1.4 + Math.random() * 0.8,
+        x,
+        y,
+        vx,
+        vy,
+        fall: shape === "heart" ? 12 : 46,
+        glyph: shape === "heart" ? (i % 3 ? "*" : "♥") : i % 4 === 0 ? "*" : i % 2 ? "+" : "·",
+        color: palette[i % 2],
+      });
+    }
+  }
+
+  function launch(at, x, y, palette, shape) {
+    launches.push({ at: time + at, x: view.vw * x, y: view.vh * y, palette: palettes[palette], shape });
+  }
+
+  // hearts popping out of the one that was tapped
+  function heartBurst(x, y) {
+    if (reduceMotion) return;
+    for (let i = 0; i < 40; i++) {
+      const angle = Math.random() * TAU;
+      const force = 120 + Math.random() * view.vw * 0.9;
+      sparks.push({
+        born: time,
+        life: 1.6 + Math.random() * 1.2,
+        x,
+        y,
+        vx: Math.cos(angle) * force,
+        vy: Math.sin(angle) * force - 120,
+        fall: 70,
+        glyph: "♥",
+        color: i % 3 ? "#ff5d68" : "#ff9bc2",
+      });
+    }
+  }
+
+  function fireworks() {
+    if (reduceMotion) return;
+    launch(0, 0.22, 0.2, 0);
+    launch(0.45, 0.78, 0.15, 3);
+    launch(0.9, 0.72, 0.36, 2);
+    launch(1.3, 0.26, 0.34, 1);
+    launch(2.1, 0.5, 0.25, 1, "heart");
+    launch(3.4, 0.16, 0.14, 2);
+    launch(3.7, 0.84, 0.26, 0);
+    nextFirework = time + 6.5;
+  }
+
+  const RISE = 0.75;
+
+  function drawCelebration() {
+    if (time > nextFirework) {
+      launch(0, 0.14 + Math.random() * 0.72, 0.08 + Math.random() * 0.26, Math.floor(Math.random() * 4), Math.random() > 0.75 ? "heart" : undefined);
+      nextFirework = time + 1.8 + Math.random() * 2.4;
+    }
+    if (!flyers.length && !sparks.length && !launches.length) return;
+    ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+    const unit = Math.min(view.vw, view.vh);
+
+    launches = launches.filter((l) => {
+      const p = (time - l.at + RISE) / RISE;
+      if (p >= 1) {
+        const heart = l.shape === "heart";
+        burst(l.x, l.y, l.palette, heart ? 72 : 54, unit * (heart ? 0.62 : 0.55), l.shape);
+        return false;
+      }
+      if (p > 0) {
+        const y = lerp(view.vh * 0.95, l.y, 1 - Math.pow(1 - p, 2));
+        for (let i = 0; i < 8; i++) stamp(ctx, i ? "|" : "*", l.palette[i ? 1 : 0], l.x, y + i * 9, i ? 11 : 16, (1 - i / 8) * 0.9);
+      }
+      return true;
+    });
+
+    sparks = sparks.filter((k) => {
+      const age = time - k.born;
+      if (age >= k.life) return false;
+      const drag = (1 - Math.exp(-2.4 * age)) / 2.4;
+      const x = k.x + k.vx * drag;
+      const y = k.y + k.vy * drag + (k.fall * age * age) / 2;
+      const a = 1 - Math.pow(age / k.life, 2);
+      const twinkle = age < k.life * 0.55 ? 1 : 0.55 + 0.45 * Math.sin(age * 26 + k.x + k.vx);
+      stamp(ctx, k.glyph, k.color, x, y, k.glyph === "♥" ? 18 : 15, a * twinkle);
+      return true;
+    });
+
+    flyers = flyers.filter((f) => {
+      const age = time - f.born;
+      const p = clamp(age / 2.4);
+      const e = ease(p);
+      const arc = Math.sin(Math.PI * p);
+      const x = lerp(f.x, f.tx, e) + arc * f.swirl;
+      const y = lerp(f.y, f.ty, e) - arc * 70;
+      const over = age - 2.4 - f.hold;
+      const a = over < 0 ? 1 : 1 - over / 2;
+      if (a <= 0) return false;
+      const star = p > 0.55;
+      const twinkle = p < 1 ? 1 : 0.6 + 0.4 * Math.sin(age * 4 + f.phase);
+      stamp(ctx, star ? (f.phase % 3 ? "*" : "+") : f.glyph, star ? (f.phase % 4 ? "#ffe39a" : "#ffffff") : "#fff4da", x, y, f.size * (star ? 1.15 : 1), a * twinkle);
+      return true;
+    });
   }
 
   /* ---------- camera, layout, frame ---------- */
@@ -849,7 +1018,8 @@
       ctx.fillStyle = BG;
       ctx.fillRect(0, 0, canvas.width, canvas.height);
     }
-    drawText();
+    drawCelebration();
+    drawText(time);
     ctx.globalAlpha = 1;
   }
 
@@ -878,12 +1048,13 @@
     roomLayer = makeLayer(W, H, scale, paintRoom);
     wallPattern = ctx.createPattern(makeLayer(CW * 8, CH * 6, scale, paintWallTile), "repeat");
     wallPattern.setTransform(new DOMMatrix().scale(1 / scale));
-    buildText();
+    intro = handwrite(LINE, ["bugün ay", "çok güzel", "değil mi"]);
+    outro = handwrite(END_LINE, ["en büyük", "tek manzaram", "sensin"]);
 
     const toScreen = (x, y) => [vw / 2 + (x - W / 2) * s, vh / 2 + (y - H / 2) * s];
     const [left, top] = toScreen(405, 640);
     placement = {
-      heartTop: Math.min(view.textBottom + 4, vh - 92),
+      heartTop: Math.min(intro.bottom + 4, vh - 92),
       gift: { left, top, width: 105 * s, height: 140 * s },
     };
     if (layoutListener) layoutListener(placement);
@@ -909,8 +1080,15 @@
     shootingStar() {
       if (!reduceMotion) spawnMeteor(time);
     },
+    shower(seconds) {
+      showerUntil = time + seconds;
+      nextMeteor = time;
+    },
+    scatter,
+    heartBurst,
+    fireworks,
     ready: Promise.all([
-      document.fonts.load('600 80px "Caveat"', LINE),
+      document.fonts.load('600 80px "Caveat"', LINE + END_LINE),
       document.fonts.load('600 32px "IBM Plex Mono"', "aç@#·"),
     ]).catch(() => {}).then(() => {
       layout();
