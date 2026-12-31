@@ -1,6 +1,7 @@
 (function addressStore() {
-  // The address is mailed to Bartu through FormSubmit (no server of our own).
-  const ENDPOINT = "https://formsubmit.co/ajax/bartwosama@gmail.com";
+  // The address is mailed to Bartu through Web3Forms (no server of our own).
+  // The access key can only send mail to its owner, so it is safe to publish.
+  const ACCESS_KEY = "";
   const KEY = "miram-yilbasi-adres";
   const SENT = "miram-yilbasi-adres-gonderildi";
 
@@ -13,21 +14,20 @@
   }
 
   async function send(address) {
+    if (!ACCESS_KEY) return false; // kept in localStorage and retried later
     try {
-      const response = await fetch(ENDPOINT, {
+      const response = await fetch("https://api.web3forms.com/submit", {
         method: "POST",
         keepalive: true,
         headers: { "Content-Type": "application/json", Accept: "application/json" },
         body: JSON.stringify({
-          _subject: "Miram adresini yazdı <3",
-          _captcha: "false",
-          _template: "box",
+          access_key: ACCESS_KEY,
+          subject: "Miram adresini yazdı <3",
           adres: address,
           tarih: new Date().toLocaleString("tr-TR"),
         }),
       });
-      // a 200 can still say success: "false" (for example before activation)
-      const delivered = response.ok && String((await response.json()).success) === "true";
+      const delivered = response.ok && (await response.json()).success === true;
       if (delivered) remember(SENT, address);
       return delivered;
     } catch {
