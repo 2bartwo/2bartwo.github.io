@@ -1,6 +1,6 @@
 (function gate() {
   // SHA-256 of the two passwords, so they are not readable in the source.
-  const ONCE = "0d38e1dfeb6ad6acce7bd9b5471d3e9d11744eefcea014a7eb77a81a62ae4dc9"; // works a single time
+  const ONCE = "441ab883cd8646d5b8c401d40c883f02eaf7d674cc8b2e13cd11024c1bede0f5"; // works a single time
   const ALWAYS = "72adb27f34f6be67326fb4c9d24b86ef2ac4f65350924fcdbbd24268c12aa236"; // Bartu's, unlimited
 
   // A shared counter: whoever gets 1 back is the first and only user.
@@ -13,8 +13,14 @@
     return;
   }
 
-  // "Miram 2027", "MİRAM2027" and "miram2027" are all the same password
-  const normalize = (value) => value.replace(/[İIı]/g, "i").toLowerCase().replace(/\s+/g, "");
+  // capitals, spaces and Turkish letters don't matter: "Eşşek" and "essek" are the same
+  const normalize = (value) =>
+    value
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/ı/g, "i")
+      .toLowerCase()
+      .replace(/\s+/g, "");
 
   async function sha(text) {
     const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
