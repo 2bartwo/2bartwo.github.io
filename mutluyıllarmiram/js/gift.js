@@ -215,6 +215,7 @@ function closeStory() {
   scene.scatter(letterCharacters());
   scene.state.writer = 0;
   gsap.set(letterText, { autoAlpha: 0 });
+  window.Music?.celebrate();
 
   const tl = gsap.timeline();
   const at = (seconds) => t(seconds);

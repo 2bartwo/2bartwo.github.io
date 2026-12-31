@@ -180,6 +180,20 @@ button:focus-visible {
   margin: 6px auto 2px;
 }
 
+.sound {
+  position: fixed;
+  z-index: 11;
+  top: max(8px, env(safe-area-inset-top));
+  right: 8px;
+  padding: 6px 8px;
+  border: 0;
+  background: none;
+  color: var(--gold);
+  font-size: 12px;
+  opacity: 0.75;
+  cursor: pointer;
+}
+
 /* ---------- the gate ---------- */
 
 .gate {

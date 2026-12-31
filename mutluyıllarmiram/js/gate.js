@@ -47,6 +47,7 @@
     open(onUnlock) {
       const root = document.getElementById("gate");
       if (sessionStorage.getItem(SESSION)) {
+        window.Music?.playOnTouch();
         onUnlock();
         return;
       }
@@ -62,6 +63,7 @@
         event.preventDefault();
         if (busy || !input.value.trim()) return;
         busy = true;
+        window.Music?.unlock(); // browsers only allow sound from inside a tap
         note.textContent = "...";
         const result = await check(input.value);
         if (result !== "ok") {
@@ -71,6 +73,7 @@
           return;
         }
         sessionStorage.setItem(SESSION, "1");
+        window.Music?.play();
         note.textContent = "";
         input.blur();
         gsap.to(root, {
