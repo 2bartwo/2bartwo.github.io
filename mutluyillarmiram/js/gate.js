@@ -1,10 +1,6 @@
 (function gate() {
-  // SHA-256 of the two passwords, so they are not readable in the source.
-  const ONCE = "441ab883cd8646d5b8c401d40c883f02eaf7d674cc8b2e13cd11024c1bede0f5"; // works a single time
-  const ALWAYS = "72adb27f34f6be67326fb4c9d24b86ef2ac4f65350924fcdbbd24268c12aa236"; // Bartu's, unlimited
-
-  // A shared counter: whoever gets 1 back is the first and only user.
-  const COUNTER = "https://abacus.jasoncameron.dev/hit/miram-yilbasi/";
+  // SHA-256 of the password, so it is not readable in the source.
+  const PASSWORD = "b0612835cedb09d75d55d7c5c4a0540dec5c52926b389914305f5edcbe8bf236";
   const SESSION = "miram-yilbasi-giris"; // survives a refresh, not a closed tab
 
   // crypto.subtle only exists on https (and localhost)
@@ -13,7 +9,7 @@
     return;
   }
 
-  // capitals, spaces and Turkish letters don't matter: "Eşşek" and "essek" are the same
+  // capitals, spaces and Turkish letters don't matter: "Miramaözel" and "miramaozel" are the same
   const normalize = (value) =>
     value
       .normalize("NFD")
@@ -28,26 +24,8 @@
   }
 
   async function check(value) {
-    const password = normalize(value);
-    const hash = await sha(password);
-    if (hash === ALWAYS) return "ok";
-    if (hash !== ONCE) return "wrong";
-    // the counter's name needs the password itself, so the source alone can't use it up
-    const id = (await sha(`sayac:${password}`)).slice(0, 40);
-    try {
-      const response = await fetch(COUNTER + id, { cache: "no-store" });
-      if (!response.ok) return "offline";
-      return (await response.json()).value === 1 ? "ok" : "used";
-    } catch {
-      return "offline";
-    }
+    return (await sha(normalize(value))) === PASSWORD;
   }
-
-  const MESSAGES = {
-    wrong: "olmadı, bir daha dene",
-    used: "bu şifre daha önce kullanılmış",
-    offline: "bağlanamadım, tekrar dene",
-  };
 
   window.Gate = {
     open(onUnlock) {
@@ -71,10 +49,9 @@
         busy = true;
         window.Music?.unlock(); // browsers only allow sound from inside a tap
         note.textContent = "...";
-        const result = await check(input.value);
-        if (result !== "ok") {
+        if (!(await check(input.value))) {
           busy = false;
-          note.textContent = MESSAGES[result];
+          note.textContent = "olmadı, bir daha dene";
           gsap.fromTo(form, { x: -9 }, { x: 0, duration: 0.5, ease: "elastic.out(1, 0.25)" });
           return;
         }
