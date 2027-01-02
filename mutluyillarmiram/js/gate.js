@@ -51,7 +51,7 @@
         note.textContent = "...";
         if (!(await check(input.value))) {
           busy = false;
-          note.textContent = "olmadı, bir daha dene";
+          note.textContent = "girmek için izin almalısın bebeğim";
           gsap.fromTo(form, { x: -9 }, { x: 0, duration: 0.5, ease: "elastic.out(1, 0.25)" });
           return;
         }
